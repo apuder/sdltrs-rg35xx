@@ -36,9 +36,9 @@
    },
    {
       "name" : "Breakdown",
-      "keymap" : "R1:SPACE",
+      "keymap" : "A:SPACE",
       "hint" : {
-                  "R1": "Start Game"
+                  "A": "Start Game"
       },
       "path" : "tpk/src/main/resources/apps/breakdown/BREAKDWN.CMD"
    },
