@@ -12,7 +12,7 @@ The script:
 1. Accepts the RG35XXPRO IP address as its only argument.
 2. Connects over SSH as `root` with password `root`.
 3. Checks device date/time and validates it against host time.
-4. If clock skew is too large, tries automatic sync (NTP first, then host time).
+4. If clock skew exceeds 60 seconds, syncs the device's wall clock from host local time over SSH.
 5. Aborts with an error if time cannot be corrected.
 6. Runs `git clone --recursive https://github.com/apuder/sdltrs-rg35xx.git` on the device.
 7. Checks whether `pasmo` is available and installs it with `apt-get` if missing.
@@ -66,7 +66,9 @@ Example:
 ## Notes
 
 - The script currently expects device credentials `root/root`.
-- Clock skew tolerance is 1 hour (`3600` seconds).
+- Clock skew tolerance is 60 seconds, so a one-hour daylight saving change
+  triggers synchronization the next time the script runs. The device uses host
+  local wall-clock time; NTP is skipped because its UI does not manage timezones.
 - The script fails if `sdltrs-rg35xx` already exists on device.
 - The script requires `aclocal`, `autoconf`, and `automake` on device because
   it runs `./autogen.sh` before `./configure`.

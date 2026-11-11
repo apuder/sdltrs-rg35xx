@@ -5,6 +5,7 @@
 #include "SDLRG35XXControls.hpp"
 #include "SoftKeyboardRenderer.hpp"
 #include "SystemVolume.hpp"
+#include "SystemPower.hpp"
 #include "TrsKeyboardAdapter.hpp"
 
 #include <cctype>
@@ -50,6 +51,7 @@ std::unique_ptr<rg35xx::TrsKeyboardAdapter> keyboard;
 std::unique_ptr<rg35xx::RG35XXInputRouter> router;
 rg35xx::SoftKeyboardRenderer overlay_renderer;
 std::unique_ptr<rg35xx::SystemVolume> system_volume;
+std::unique_ptr<rg35xx::SystemPower> system_power;
 unsigned int modal_depth;
 bool shutdown_registered;
 
@@ -92,12 +94,17 @@ bool validGUID(const char* text)
 
 extern "C" int rg35xx_bridge_init(void)
 {
-    if (router || system_volume)
+    if (router || system_volume || system_power)
         rg35xx_bridge_shutdown();
     try {
         system_volume.reset(new rg35xx::SystemVolume());
     } catch (...) {
         std::fprintf(stderr, "SDLTRS RG35XX: system volume initialization failed\n");
+    }
+    try {
+        system_power.reset(new rg35xx::SystemPower());
+    } catch (...) {
+        std::fprintf(stderr, "SDLTRS RG35XX: system power initialization failed\n");
     }
     const char* mode = std::getenv("SDLTRS_RG35XX_INPUT");
     if (mode == NULL || mode[0] == '\0' || std::strcmp(mode, "off") == 0)
@@ -223,6 +230,7 @@ extern "C" void rg35xx_bridge_shutdown(void)
         sink.reset();
         controls.reset();
         system_volume.reset();
+        system_power.reset();
         modal_depth = 0;
     } catch (...) {
         reportException("shutdown");
@@ -233,7 +241,7 @@ extern "C" int rg35xx_bridge_handle_event(const SDL_Event* event,
                                              uint32_t now_ms)
 {
     if (event == NULL) return 0;
-    if (rg35xx_bridge_volume_event(event, now_ms)) return 1;
+    if (rg35xx_bridge_system_event(event, now_ms)) return 1;
     if (!router) return 0;
     try {
         return router->handleSDLEvent(*event, now_ms) ? 1 : 0;
@@ -244,19 +252,36 @@ extern "C" int rg35xx_bridge_handle_event(const SDL_Event* event,
     }
 }
 
-extern "C" int rg35xx_bridge_volume_event(const SDL_Event* event, uint32_t now_ms)
+extern "C" int rg35xx_bridge_system_event(const SDL_Event* event, uint32_t now_ms)
 {
+    if (system_power && event && system_power->handleSDLEvent(*event, now_ms)) return 1;
     return system_volume && event && system_volume->handleSDLEvent(*event, now_ms);
 }
 
-extern "C" void rg35xx_bridge_volume_update(uint32_t now_ms)
+extern "C" void rg35xx_bridge_system_update(uint32_t now_ms)
 {
+    if (system_power && system_power->sleepRequested(now_ms)) {
+        rg35xx_bridge_lifecycle_cleanup(now_ms);
+        SDL_Event event = {};
+        event.type = SDL_WINDOWEVENT;
+        event.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+        if (system_volume) system_volume->handleSDLEvent(event, now_ms);
+        system_power->suspend();
+        // Stale gameplay events and the wake press must not reach the guest.
+        SDL_FlushEvents(SDL_KEYDOWN, SDL_KEYUP);
+        SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYBUTTONUP);
+        SDL_FlushEvents(SDL_CONTROLLERAXISMOTION, SDL_CONTROLLERBUTTONUP);
+        SDL_PushEvent(&event);
+        event.window.event = SDL_WINDOWEVENT_EXPOSED;
+        SDL_PushEvent(&event);
+        now_ms = SDL_GetTicks();
+    }
     if (system_volume) system_volume->update(now_ms);
 }
 
 extern "C" void rg35xx_bridge_update(uint32_t now_ms)
 {
-    rg35xx_bridge_volume_update(now_ms);
+    rg35xx_bridge_system_update(now_ms);
     if (!router)
         return;
     try {

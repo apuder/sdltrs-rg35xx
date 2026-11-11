@@ -19,7 +19,8 @@ REPO_DIR="sdltrs-rg35xx"
 ROM_URL="https://github.com/lkesteloot/trs80/raw/refs/heads/master/packages/trs80-emulator/roms/model3.rom"
 APPS_ROOT="/mnt/mmc/Roms/APPS"
 APP_NAME="TRS-80"
-MAX_CLOCK_SKEW_SECONDS=3600
+# Keep the tolerance below an hour so daylight saving changes trigger a sync.
+MAX_CLOCK_SKEW_SECONDS=60
 HOST_EPOCH="$(date +%s)"
 HOST_LOCAL_ISO="$(date '+%Y-%m-%d %H:%M:%S')"
 HOST_LOCAL_BUSYBOX="$(date '+%Y.%m.%d-%H:%M:%S')"

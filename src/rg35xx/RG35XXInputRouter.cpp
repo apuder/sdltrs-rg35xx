@@ -129,6 +129,7 @@ bool RG35XXInputRouter::transitionConsumed(const ControlEvent& event,
 
     const std::size_t button = static_cast<std::size_t>(event.button);
     const bool reserved = event.button == Button::Select || event.button == Button::Menu ||
+                        event.button == Button::Start ||
                         defaultButtonSymbol(event.button) >= 0;
     if (passthrough_buttons_[button]) {
         passthrough = true;
@@ -238,6 +239,14 @@ void RG35XXInputRouter::processControlEvent(const ControlEvent& event,
     if (event.type == ControlEventType::ButtonDown && event.button == Button::Menu) {
         closeOverlay(false, now_ms);
         menu_keys_.push_back(SDLK_F7);
+        return;
+    }
+
+    if (event.type == ControlEventType::ButtonDown && event.button == Button::Start &&
+        (visible_ || !mapping_active_ ||
+         !(mapping_.overriddenControls(mappedControls()) &
+           ControlMapping::buttonMask(Button::Start)))) {
+        menu_keys_.push_back(SDLK_F10);
         return;
     }
 

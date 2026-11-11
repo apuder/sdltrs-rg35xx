@@ -22,8 +22,10 @@ R1:SPACE,L1:1,L2:2,Y:D
 Custom bindings augment the emulator's defaults. This mapping assigns R1 to
 SPACE, L1 to 1, L2 to 2, and Y to D, while preserving A to ENTER, B to BREAK,
 X to CLEAR, movement arrows, SELECT's keyboard toggle, and other defaults. An explicit assignment overrides that control's default;
-for example, `A:SPACE` sends SPACE instead of ENTER. START, L1, L2, R1, and R2
-have no default TRS-80 key assignments; use custom cells to assign them.
+for example, `A:SPACE` sends SPACE instead of ENTER. START soft resets the
+emulation (F10); a matching custom START binding overrides reset during gameplay.
+START, L1, L2, R1, and R2 have no default TRS-80 key assignments;
+use custom cells to assign them.
 
 Bindings follow CSV column order. Unknown controls or physical keys, duplicate
 game rows, malformed rows, repeated chord members, and multiple assignments of

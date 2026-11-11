@@ -1092,8 +1092,8 @@ void trs_get_event(int wait)
     static Uint8 paste_key;
 
     if (SDL_PollEvent(&event)) {
-      if (rg35xx_bridge_volume_event(&event, SDL_GetTicks())) {
-        /* System volume keys must not interrupt clipboard paste. */
+      if (rg35xx_bridge_system_event(&event, SDL_GetTicks())) {
+        /* System volume and power keys must not interrupt clipboard paste. */
       } else if (event.type == SDL_QUIT) {
         trs_exit(0);
       } else if (event.type == SDL_WINDOWEVENT) {
@@ -1157,8 +1157,14 @@ void trs_get_event(int wait)
         return;
 
     if (rg35xx_bridge_handle_event(&event, SDL_GetTicks())) {
-      if (rg35xx_bridge_menu_key() == SDLK_F7)
-        gui_function(GUI);
+      switch (rg35xx_bridge_menu_key()) {
+        case SDLK_F7:
+          gui_function(GUI);
+          break;
+        case SDLK_F10:
+          trs_reset(0);
+          break;
+      }
       continue;
     }
 

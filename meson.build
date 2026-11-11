@@ -43,6 +43,7 @@ rg35xx_sources = files([
 	'src/rg35xx/ControlMapping.cpp',
 	'src/rg35xx/SDLRG35XXControls.cpp',
 	'src/rg35xx/SystemVolume.cpp',
+	'src/rg35xx/SystemPower.cpp',
 	'src/rg35xx/SoftKeyboard.cpp',
 	'src/rg35xx/SoftKeyboardRenderer.cpp',
 	'src/rg35xx/TrsKeyboardAdapter.cpp',

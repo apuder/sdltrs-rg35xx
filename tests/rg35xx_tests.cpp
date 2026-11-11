@@ -3,6 +3,7 @@
 #include "../src/rg35xx/SDLRG35XXControls.hpp"
 #include "../src/rg35xx/rg35xx_bridge.h"
 #include "../src/rg35xx/SystemVolume.hpp"
+#include "../src/rg35xx/SystemPower.hpp"
 #ifndef RG35XX_TEST_NO_RENDERER
 #include "../src/rg35xx/SoftKeyboardRenderer.hpp"
 #endif
@@ -421,6 +422,38 @@ void testSDLJoystickMappingAndTranslation()
     event = joyButtonEvent(instance, 1, true, 12);
     EXPECT(translator.handleSDLEvent(event, instance));
     EXPECT(translator.state().pressed(Button::B));
+}
+
+void testSystemPowerButton()
+{
+    PowerButton button;
+    EXPECT(!button.key(0, 1)); // Opening input while held cannot cause sleep.
+    EXPECT(!button.key(1, 2));
+    EXPECT(!button.key(2, 500)); // Linux autorepeat must not request sleep.
+    EXPECT(!button.key(1, 501)); // Duplicate SDL/evdev down.
+    EXPECT(button.key(0, 502));
+    EXPECT(!button.key(0, 503));
+
+    button.resumed(1000);
+    EXPECT(!button.key(1, 1001));
+    EXPECT(!button.key(0, 1010)); // Wake press/release is ignored.
+    EXPECT(!button.key(0, 1400)); // Late wake release is ignored too.
+    EXPECT(!button.key(1, 1500));
+    EXPECT(button.key(0, 1501)); // A fresh press can sleep again.
+
+    EXPECT(!button.key(1, 1600));
+    button.reset(); // Lost input synchronization requires a fresh press.
+    EXPECT(!button.key(0, 1601));
+    EXPECT(!button.key(2, 1602));
+    EXPECT(!button.key(0, 1603));
+    EXPECT(!button.key(1, 1604));
+    EXPECT(button.key(0, 1605));
+
+    button.resumed(UINT32_MAX - 100);
+    EXPECT(!button.key(1, UINT32_MAX - 99));
+    EXPECT(!button.key(0, 1));
+    EXPECT(!button.key(1, 201));
+    EXPECT(button.key(0, 202)); // Debounce survives SDL tick wraparound.
 }
 
 void testPhysicalPassthroughPolicy()
@@ -982,6 +1015,71 @@ void loadMapping(RG35XXInputRouter& router, const std::string& text,
     EXPECT(router.mappingByte(0, now) == valid);
 }
 
+void testStartReset()
+{
+    JoystickTranslatorControls controls(testJoystickMapping(), 42);
+    FakeSink sink;
+    TrsKeyboardAdapter keyboard(sink);
+    RG35XXInputRouter router(controls, keyboard, false);
+    std::uint32_t now = 1;
+    const auto button = [&](int id, bool down) {
+        const SDL_Event event = joyButtonEvent(42, id, down, now);
+        EXPECT(router.handleSDLEvent(event, now++));
+    };
+
+    button(4, true); // START is reserved even without a custom mapping.
+    EXPECT(router.popMenuKey() == SDLK_F10);
+    router.update(now + 1000);
+    const SDL_Event duplicate = joyButtonEvent(42, 4, true, now);
+    router.handleSDLEvent(duplicate, now++); // Duplicate downs do not repeat reset.
+    EXPECT(router.popMenuKey() == 0);
+    button(4, false);
+    EXPECT(router.popMenuKey() == 0);
+    EXPECT(sink.events.empty());
+
+    button(5, true); // SELECT opens the soft keyboard on release.
+    button(5, false);
+    EXPECT(router.visible());
+    button(4, true);
+    EXPECT(router.popMenuKey() == SDLK_F10);
+    router.lifecycleCleanup(now++); // The emulator reset uses this cleanup.
+    EXPECT(!router.visible());
+    EXPECT(sink.events.empty());
+    button(4, false);
+
+    loadMapping(router, "L1:1", now++);
+    button(4, true); // Unrelated custom bindings retain the default reset.
+    EXPECT(router.popMenuKey() == SDLK_F10);
+    button(4, false);
+
+    loadMapping(router, "START:SPACE", now++);
+    button(4, true);
+    EXPECT(router.popMenuKey() == 0);
+    EXPECT(sink.mapped_keys != 0);
+    button(4, false);
+    EXPECT(sink.mapped_keys == 0);
+
+    loadMapping(router, "SELECT+START:SHIFT+BREAK", now++);
+    button(5, true);
+    button(4, true);
+    EXPECT(router.popMenuKey() == 0);
+    EXPECT(sink.mapped_keys != 0);
+    button(4, false);
+    button(5, false);
+    EXPECT(!router.visible());
+    EXPECT(sink.mapped_keys == 0);
+
+    router.setSuspended(true, now++);
+    button(4, true); // Menus retain START as confirm.
+    EXPECT(router.popMenuKey() == SDLK_RETURN);
+    button(4, false);
+    router.setTextEntry(true, now++);
+    button(4, true); // Text fields also retain START as confirm.
+    EXPECT(router.popMenuKey() == SDLK_RETURN);
+    button(4, false);
+    EXPECT(router.popMenuKey() == 0);
+}
+
 void testControlMappingParserAndResolution()
 {
     ControlMapping mapping;
@@ -1523,6 +1621,7 @@ int main()
 {
     testDefaultBindings();
     testSystemVolumeButtons();
+    testSystemPowerButton();
     testSDLJoystickMappingAndTranslation();
     testPhysicalPassthroughPolicy();
     testDefaultGuestBindings();
@@ -1531,6 +1630,7 @@ int main()
     testNavigationAndRepeat();
     testGuestKeysShiftAndOwnership();
     testLifecycleCleanup();
+    testStartReset();
     testControlMappingParserAndResolution();
     testControlMappingRoutingAndReceiver();
     testControlMappingPhysicalConsumption();

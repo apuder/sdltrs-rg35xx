@@ -109,7 +109,7 @@ than translated text:
 Simulator keys are reserved while this mode is enabled. While the overlay is
 hidden, tap logical SELECT (Escape) to open or close the keyboard. A (F6)
 sends ENTER, B (Space) sends BREAK, and Menu (F5) opens the F7 menu. START
-(Return) has no default guest key.
+(Return) soft resets the emulation, like F10.
 The default guest bindings below apply in both simulator and physical mode.
 
 While the overlay is open:
@@ -121,7 +121,7 @@ While the overlay is open:
 | B down/up | Press/release the selected TRS-80 key |
 | X | Toggle one-shot Shift |
 | Y down/up | Press/release the TRS-80 left-arrow editing key |
-| Start | No guest key |
+| Start | Soft reset the emulation (F10) |
 | Select | Tap to close without typing |
 
 Navigation moves immediately, repeats after 300 ms, then repeats every 90 ms.
@@ -148,6 +148,39 @@ aligned with the native surface.
 The host build/tests and on-device software-renderer geometry check passed.
 A direct Mali graphics probe could not initialize EGL from the SSH session;
 visual confirmation on the physical display remains pending.
+
+## StockOS power button and deep sleep (RG35XXPRO)
+
+Press and release Power to suspend the console to RAM while SDLTRS is running.
+Press Power again to wake it and continue emulation. This also works in menus,
+text fields, clipboard paste, and the joystick-binding dialog.
+
+On the inspected RG35XXPRO, the stock menu handles power itself, and systemd's
+`HandlePowerKey=ignore` leaves standalone apps responsible for it. SDLTRS reads
+`KEY_POWER` from the `axp2202-pek` input device (`/dev/input/event0` on this
+console), without grabbing input. It uses the same `mem` write to
+`/sys/power/state` as `/mnt/vendor/ctrl/pwr_new.sh`. This requests deep sleep;
+it does not invoke the modified firmware's configurable shutdown action.
+
+Before sleeping, SDLTRS releases guest controls, pauses playing audio, and
+flushes file buffers and filesystem writes. After waking, it restores audio,
+requests a redraw, and discards stale input. Sleep requires a complete fresh
+press and release, ignores autorepeat, and includes a 300 ms wake debounce to
+avoid immediately sleeping again. SDL power/sleep keys are a fallback when
+no readable power input device is found.
+
+Handling is enabled only on Linux with the StockOS board marker and writable
+sleep control advertising `mem`. It works independently of
+`SDLTRS_RG35XX_INPUT`. Set `SDLTRS_RG35XX_POWER=off` when a separate firmware
+daemon already handles Power. Desktop hosts retain their own power handling.
+
+Validation on 2026-11-10: the emulator and both regression suites built and
+passed on the host and console. A native probe detected the real power input
+and checked simulated evdev press/repeat/release events, duplicate SDL reports,
+the `mem` request, and wake-input cleanup. The probe intercepted the final
+kernel write. The user then confirmed that pressing Power turns the display
+off and pressing it again resumes emulation where it left off. Sleep power
+consumption was not measured.
 
 ## StockOS system volume (RG35XXPRO)
 
@@ -219,7 +252,7 @@ While the soft keyboard is closed and no menu/dialog is active:
 | B | BREAK |
 | X | CLEAR |
 | Select | Tap to open/close the soft keyboard |
-| Start | No default TRS-80 key |
+| Start | Soft reset the emulation (F10) |
 
 Keys stay down while their controls are held and release on button-up or stick
 neutral. Shared keys remain down until every contributing control releases,
@@ -237,8 +270,9 @@ default gameplay bindings. Send the ASCII mapping one byte per Z80 `OUT`
 to decimal port **41** (`29h`), then send zero. For example,
 `L1:1,L2:2,Y:D` followed by `00` maps L1 to physical 1, L2 to physical 2,
 and Y to physical D. A still sends ENTER, B still sends BREAK, X still sends
-CLEAR, SELECT toggles the soft keyboard, and the D-pad/left stick still send arrow keys. START has
-no default guest key. A custom assignment overrides the same control's default:
+CLEAR, SELECT toggles the soft keyboard, and the D-pad/left stick still send arrow keys.
+START soft resets the emulation. A matching custom START binding overrides reset
+while the soft keyboard is hidden. A custom assignment overrides the same control's default:
 `A:SPACE` sends SPACE instead of ENTER. Shoulder buttons L1, L2, R1, and R2
 send TRS-80 keys only when assigned by a custom map.
 Their emulator-menu and dialog actions remain available. Commas separate bindings,
