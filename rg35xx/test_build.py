@@ -1,12 +1,83 @@
 """Run with python3 -B -m unittest discover -s rg35xx -p 'test_*.py'."""
 
 import csv
+from email.message import Message
+import hashlib
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from urllib.error import URLError
 
 import build
+
+
+class DownloadTests(unittest.TestCase):
+    URL = "https://example.com/trs80/?-d+-a+13+-p+5+-f+1"
+    CMD = b"\x01\x03\x00\x52\xc9\x02\x02\x00\x52"
+
+    @staticmethod
+    def response(data, content_type="application/octet-stream"):
+        response = io.BytesIO(data)
+        response.headers = Message()
+        response.headers["Content-Type"] = content_type
+        return response
+
+    def test_url_entry_downloads_into_disk_and_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            apps_json = root / "apps.json"
+            apps_json.write_text(json.dumps([{"name": "13 Ghosts", "url": self.URL}]))
+            output = root / "out"
+            with patch.object(build, "APPS_JSON", apps_json), \
+                    patch("sys.argv", ["build.py", "--output-dir", str(output)]), \
+                    patch.object(build, "assemble_launcher", return_value=self.CMD), \
+                    patch.object(build, "urlopen", return_value=self.response(self.CMD)) as fetch:
+                build.main()
+            fetch.assert_called_once()
+            request = fetch.call_args.args[0]
+            self.assertEqual(request.full_url, self.URL)
+            self.assertIn("sdltrs-rg35xx", request.get_header("User-agent"))
+            self.assertEqual(fetch.call_args.kwargs, {"timeout": 30})
+            self.assertIn(b"13 Ghosts", (output / "LIST.TXT").read_bytes())
+            image = (output / "games.hdv").read_bytes()
+            start = build.SECTOR + 16 * build.GRANULE
+            self.assertEqual(image[start:start + len(self.CMD)], self.CMD)
+            with (output / "manifest.csv").open(newline="") as manifest:
+                row = next(csv.DictReader(manifest))
+            self.assertEqual(row, {
+                "dos_name": "G13GHOST/CMD", "source": self.URL,
+                "bytes": str(len(self.CMD)), "sha256": hashlib.sha256(self.CMD).hexdigest(),
+            })
+
+    def test_invalid_sources_are_rejected_without_downloading(self):
+        sources = [{}, {"url": ""}, {"url": None}, {"url": 13},
+                   {"url": "file:///tmp/game.cmd"}, {"url": "https:///missing-host"},
+                   {"url": self.URL, "path": "game.cmd"}]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "apps.json"
+            for source in sources:
+                with self.subTest(source=source), self.assertRaises(ValueError):
+                    path.write_text(json.dumps([{"name": "Game", **source}]))
+                    build.load_apps(path)
+
+    def test_bad_downloads_are_rejected(self):
+        cases = [(b"", "application/octet-stream", "empty"),
+                 (b"error page", "text/html", "HTML"),
+                 (b"  <!DOCTYPE html><html>error</html>", "application/octet-stream", "HTML"),
+                 (b"x" * (32 * build.GRANULE + 1), "application/octet-stream", "256 KiB")]
+        for data, content_type, message in cases:
+            with self.subTest(message=message), \
+                    patch.object(build, "urlopen", return_value=self.response(data, content_type)), \
+                    self.assertRaisesRegex(ValueError, message):
+                build.download_cmd(self.URL)
+
+    def test_download_errors_identify_url(self):
+        with patch.object(build, "urlopen", side_effect=URLError("unavailable")), \
+                self.assertRaisesRegex(ValueError, "Unable to download CMD file from https://example.com"):
+            build.download_cmd(self.URL)
 
 
 class ControlMappingTests(unittest.TestCase):

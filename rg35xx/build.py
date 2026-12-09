@@ -11,6 +11,9 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from urllib.error import URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -150,13 +153,14 @@ def load_apps(path=None):
 
         name = entry.get("name")
         source = entry.get("path")
+        url = entry.get("url")
         keymap = entry.get("keymap", "")
         hint = entry.get("hint", {})
 
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{path}:{index}: 'name' must be a non-empty string")
-        if not isinstance(source, str) or not source.strip():
-            raise ValueError(f"{path}:{index}: 'path' must be a non-empty string")
+        if ("path" in entry) == ("url" in entry):
+            raise ValueError(f"{path}:{index}: specify exactly one of 'path' or 'url'")
         if not isinstance(keymap, str):
             raise ValueError(f"{path}:{index}: 'keymap' must be a string")
         if hint is None:
@@ -168,27 +172,39 @@ def load_apps(path=None):
         if any(c in keymap for c in "\t\r\n"):
             raise ValueError(f"{path}:{index}: 'keymap' may not contain tab/newline characters")
 
-        relative = Path(source.strip())
-        if relative.is_absolute():
-            raise ValueError(f"{path}:{index}: 'path' must be relative to repository root")
-        if relative.suffix.lower() not in {".cmd", ".bas"}:
-            raise ValueError(f"{path}:{index}: unsupported source extension: {relative.suffix}")
+        if "url" in entry:
+            if not isinstance(url, str) or not url.strip():
+                raise ValueError(f"{path}:{index}: 'url' must be a non-empty string")
+            url = url.strip()
+            parsed = urlsplit(url)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError(f"{path}:{index}: 'url' must be an HTTP or HTTPS URL")
+            location = {"url": url}
+        else:
+            if not isinstance(source, str) or not source.strip():
+                raise ValueError(f"{path}:{index}: 'path' must be a non-empty string")
+            relative = Path(source.strip())
+            if relative.is_absolute():
+                raise ValueError(f"{path}:{index}: 'path' must be relative to repository root")
+            if relative.suffix.lower() not in {".cmd", ".bas"}:
+                raise ValueError(f"{path}:{index}: unsupported source extension: {relative.suffix}")
 
-        resolved = (ROOT / relative).resolve()
-        try:
-            normalized = resolved.relative_to(ROOT).as_posix()
-        except ValueError as error:
-            raise ValueError(f"{path}:{index}: source path escapes repository root") from error
-        if normalized in seen_paths:
-            raise ValueError(f"{path}:{index}: duplicate source path: {normalized}")
-        seen_paths.add(normalized)
-        if not resolved.is_file():
-            raise ValueError(f"{path}:{index}: source file does not exist: {normalized}")
+            resolved = (ROOT / relative).resolve()
+            try:
+                normalized = resolved.relative_to(ROOT).as_posix()
+            except ValueError as error:
+                raise ValueError(f"{path}:{index}: source path escapes repository root") from error
+            if normalized in seen_paths:
+                raise ValueError(f"{path}:{index}: duplicate source path: {normalized}")
+            seen_paths.add(normalized)
+            if not resolved.is_file():
+                raise ValueError(f"{path}:{index}: source file does not exist: {normalized}")
+            location = {"path": normalized}
 
         encoded_hint = encode_hints(hint)
         apps.append({
             "name": name.strip(),
-            "path": normalized,
+            **location,
             "keymap": keymap.strip(),
             "hint": encoded_hint,
         })
@@ -201,13 +217,30 @@ def load_apps(path=None):
         if counts[name] > 1:
             seen[name] += 1
             name = f"{name} ({seen[name]})"
-        result.append({
-            "name": name,
-            "path": app["path"],
-            "keymap": app["keymap"],
-            "hint": app["hint"],
-        })
+        result.append({**app, "name": name})
     return result
+
+
+def download_cmd(url):
+    """Fetch a direct CMD download, including query URLs without an extension."""
+    limit = 32 * GRANULE  # Same single-extent limit as add_file().
+    # Some download hosts reject urllib's default User-Agent with HTTP 406.
+    request = Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; sdltrs-rg35xx)",
+                                    "Accept": "*/*"})
+    try:
+        with urlopen(request, timeout=30) as response:
+            if response.headers.get_content_type() == "text/html":
+                raise ValueError(f"{url}: expected a CMD file, received HTML")
+            data = response.read(limit + 1)
+    except (URLError, OSError) as error:
+        raise ValueError(f"Unable to download CMD file from {url}: {error}") from error
+    if not data:
+        raise ValueError(f"{url}: downloaded CMD file is empty")
+    if len(data) > limit:
+        raise ValueError(f"{url}: exceeds the single-extent limit of 256 KiB")
+    if data.lstrip().lower().startswith((b"<!doctype html", b"<html")):
+        raise ValueError(f"{url}: expected a CMD file, received HTML")
+    return data
 
 
 def dos_name(title, path, used):
@@ -362,12 +395,19 @@ def main():
     rows = []
     games = []
     for app in apps:
-        path = Path(app["path"])
-        data = (ROOT / path).read_bytes()
+        if "url" in app:
+            source = app["url"]
+            print(f"Downloading {app['name']}: {source}")
+            data = download_cmd(source)
+            path = Path("download.CMD")
+        else:
+            source = app["path"]
+            path = Path(source)
+            data = (ROOT / path).read_bytes()
         name = dos_name(app["name"], path, used)
         add_file(image, name, data)
         games.append((app["name"], name.replace(".", "/"), app["keymap"], app["hint"]))
-        rows.append({"dos_name": name.replace(".", "/"), "source": path.as_posix(),
+        rows.append({"dos_name": name.replace(".", "/"), "source": source,
                      "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
 
     catalog = game_list(games)

@@ -10,12 +10,12 @@ This creates `out/hard-disk/` containing:
 
 | File | Contents |
 | --- | --- |
-| `games.hdv` | LDOS-formatted hard disk containing all discovered `.CMD` and `.BAS` game source files under `tpk/`, plus `LIST/TXT` and `LAUNCH/CMD` |
+| `games.hdv` | LDOS-formatted hard disk containing the games listed in `apps.json`, plus `LIST/TXT` and `LAUNCH/CMD` |
 | `LIST.TXT` | Alphabetical game titles (`app.name`), LDOS filenames, RG35XXPRO control mappings, and optional RG35XXPRO control hints; also stored on the disk as `LIST/TXT` |
 | `LAUNCH.CMD` | Z80 scrolling game launcher; also stored on the disk as `LAUNCH/CMD` |
 | `empty.hdv` | The same formatted hard disk without the games or catalog |
 | `ldos531-model3-boot.dsk` | LDOS 5.3.1 boot floppy with the hard disk driver already configured |
-| `manifest.csv` | DOS filename, repository path, byte count and SHA-256 for every imported file |
+| `manifest.csv` | DOS filename, repository path or download URL, byte count and SHA-256 for every imported file |
 
 The build dependencies are Python 3 and the **Pasmo** Z80 assembler
 (`sudo apt install pasmo` on Debian/Ubuntu). Pass
@@ -24,8 +24,24 @@ The build assembles `LAUNCH.ASM` on every run and wraps the machine code in
 TRS-80 CMD load records with a transfer address of `5200h`.
 Files are copied directly on the
 host, without running an emulator, changing BASIC tokenization, or converting line
-endings. Game sources are discovered under `tpk/` by recursively scanning
-for `.CMD` and `.BAS` files that have a sibling `info.properties`.
+endings. Game sources, titles, optional `keymap` strings, and optional `hint`
+objects come from `rg35xx/apps.json`. Each entry specifies exactly one of
+`path` (a repository-relative `.CMD` or `.BAS` file) or `url` (a direct HTTP/HTTPS
+CMD download). For example:
+
+```json
+{
+  "name": "13 Ghosts",
+  "url": "https://willus.com/trs80/?-d+-a+13+-p+5+-f+1"
+}
+```
+
+URL entries are downloaded on each image build, including the build run by
+`scripts/build-rg35xxpro-on-device.sh` during installation, so those builds
+require network access. Query URLs do not need a `.cmd` extension; downloaded
+entries are packaged as CMD files using a DOS name derived from the game title.
+The manifest records the original URL and SHA-256 of the downloaded bytes.
+Empty downloads, HTML responses, and files over 256 KiB fail the build.
 Extensions are matched without regard to case. Rebuilding replaces the
 generated images. The compressed disk templates are read from
 `diskimages/empty.hdv.gz` and `diskimages/ldos531-model3-boot.dsk.gz`. Use

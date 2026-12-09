@@ -1,5 +1,13 @@
 [
    {
+      "name" : "13 Ghosts",
+      "keymap" : "R1:SPACE",
+      "hint" : {
+                  "R1": "Fire"
+      },
+      "url" : "https://willus.com/trs80/?-d+-a+13+-p+5+-f+1"
+   },
+   {
       "name" : "Armored Patrol",
       "keymap" : "D_U:A+SEMICOLON,D_D:Z+PERIOD,D_L:Z+SEMICOLON,D_R:A+PERIOD,R1:SPACE,L1:1,L2:2,Y:I",
       "hint" : {
@@ -106,6 +114,10 @@
       "name" : "Robot Attack",
       "keymap" : "R1:SPACE,L1:1,L2:2",
       "path" : "tpk/src/main/resources/apps/robot_attack/ROBOT.CMD"
+   },
+   {
+      "name" : "Scarfman",
+      "url" : "https://willus.com/trs80/?-d+-a+13+-p+11722+-f+7"
    },
    {
       "name" : "Sea Dragon",
