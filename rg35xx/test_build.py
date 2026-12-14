@@ -143,12 +143,25 @@ class ControlMappingTests(unittest.TestCase):
         self.assertEqual(build.encode_hints({"R1": "Fire", "D-pad Left": "Move"}),
                          "R1:Fire,D_L:Move")
 
+    def test_grouped_pad_hints_are_hint_only_tokens(self):
+        self.assertEqual(build.encode_hints({
+            "D": "Change direction", "R2": "Move forward", "RS": "Aim", "R1": "Fire",
+        }), "D:Change direction,R2:Move forward,RS:Aim,R1:Fire")
+        for control in ("D", "RS", "D+R1", "RS+R1", "D+RS"):
+            with self.subTest(control=control), self.assertRaises(ValueError):
+                build.encode_controls({"SPACE": control})
+        for control in ("D+R1", "RS+R1", "D+RS"):
+            with self.subTest(control=control), self.assertRaises(ValueError):
+                build.encode_hints({control: "Invalid group chord"})
+
     def test_hint_encoding_rejects_invalid_values(self):
         bad_hints = [
             {"Power": "Oops"},
             {"R1": ""},
             {"R1": "Line\nBreak"},
             {"R1": "No,comma"},
+            {"D": "Steer", " D ": "Duplicate"},
+            {"RS": "Aim", " RS ": "Duplicate"},
             {"R1": "ASCII ok", "Right stick Down": "Also ok", "RS_D": "Duplicate"},
         ]
         for hints in bad_hints:

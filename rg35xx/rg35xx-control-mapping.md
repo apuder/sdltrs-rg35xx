@@ -89,10 +89,21 @@ field (`CONTROL:DESCRIPTION[,CONTROL:DESCRIPTION...]`), matching controls show
 their hint text instead of the mapped TRS-80 key sequence. If a control has no
 hint, the guide keeps the usual `CONTROL -> TRS-80 key` display.
 
-An empty mapping shows only the four default rows. Right-stick click advances
-through pages of eleven rows and wraps; B returns with the selection preserved
-and sends nothing. Long control/action columns are clipped independently with
-`...`, without changing the buffered mapping or overflowing the table borders.
+Hint names `D` and `RS` summarize the entire left and right D-pads. For example,
+`"hint": {"D": "Change direction", "RS": "Aim", "R1": "Fire"}` shows one
+Left DPAD row with `Change direction` instead of the default `Arrow keys`, and
+one Right DPAD row with `Aim`. A grouped hint replaces that pad's individual
+direction and diagonal rows, including their individual hints. Chords involving
+another pad or a button remain explicit. Without a grouped hint, directions
+keep their usual separate rows. `D` and `RS` are hint names only; keymaps still
+use direction tokens such as `D_U` and `RS_U+RS_L`. Grouped hints affect only
+the guide; the complete original keymap is sent to the emulator.
+
+Without grouped hints, an empty mapping shows only the four default rows.
+Right-stick click advances through pages of eleven rows and wraps; B returns
+with the selection preserved and sends nothing. Long control/action columns are
+clipped independently with `...`, without changing the buffered mapping or
+overflowing the table borders.
 The penultimate line is blank. The final line reads exactly
 `A: Launch     B: Back`. Paging remains available through right-stick click.
 A on the overview sends the complete original mapping, one byte at a time,

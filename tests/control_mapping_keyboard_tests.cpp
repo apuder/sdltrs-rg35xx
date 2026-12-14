@@ -94,6 +94,62 @@ static void testMultiKeyActions()
     mapping("");
 }
 
+static void testValkyrieAiming()
+{
+    rg35xx_bridge_lifecycle_cleanup(SDL_GetTicks());
+    flushHostKeys();
+    mapping("RS_L:4,RS_R:6,RS_U:8,RS_D:2,RS_U+RS_L:7,RS_U+RS_R:9,"
+            "RS_D+RS_L:1,RS_D+RS_R:3,R1:5,R2:SPACE");
+
+    // Simulator I/K and J/L drive the two independent right-stick axes.
+    const SDL_Scancode vertical[] = {SDL_SCANCODE_I, SDL_SCANCODE_K};
+    const SDL_Scancode horizontal[] = {SDL_SCANCODE_J, SDL_SCANCODE_L};
+    const int vertical_digits[] = {8, 2};
+    const int horizontal_digits[] = {4, 6};
+    const int diagonal_digits[2][2] = {{7, 9}, {1, 3}};
+    const auto expectDigit = [](int digit) {
+        EXPECT(trs_kb_mem_read(0x10) == (digit < 8 ? 1 << digit : 0));
+        EXPECT(trs_kb_mem_read(0x20) == (digit >= 8 ? 1 << (digit - 8) : 0));
+        EXPECT(trs_kb_mem_read(0x40) == 0);
+    };
+    for (unsigned int v = 0; v < 2; ++v) {
+        for (unsigned int h = 0; h < 2; ++h) {
+            button(vertical[v], true);
+            expectDigit(vertical_digits[v]);
+            button(horizontal[h], true);
+            // The diagonal replaces both cardinal keys in the actual matrix.
+            expectDigit(diagonal_digits[v][h]);
+            button(vertical[v], false);
+            expectDigit(horizontal_digits[h]);
+            button(vertical[v], true); // Same chord with reversed press order.
+            expectDigit(diagonal_digits[v][h]);
+            button(horizontal[h], false);
+            expectDigit(vertical_digits[v]);
+            button(vertical[v], false);
+            EXPECT(trs_kb_mem_read(0xFF) == 0);
+        }
+    }
+
+    // Aim, fire, forward movement and default D-pad steering coexist.
+    button(SDL_SCANCODE_I, true);
+    button(SDL_SCANCODE_J, true);
+    button(SDL_SCANCODE_E, true); // R1 -> 5.
+    button(SDL_SCANCODE_3, true); // R2 -> SPACE.
+    button(SDL_SCANCODE_LEFT, true);
+    flushHostKeys();
+    EXPECT(trs_kb_mem_read(0x10) == 0xa0); // 7 + 5, without 4 or 8.
+    EXPECT(trs_kb_mem_read(0x20) == 0);
+    EXPECT(trs_kb_mem_read(0x40) == 0xa0); // LEFT + SPACE.
+    button(SDL_SCANCODE_J, false);
+    EXPECT(trs_kb_mem_read(0x10) == 0x20); // Fire remains held.
+    EXPECT(trs_kb_mem_read(0x20) == 0x01); // Up resumes 8.
+    EXPECT(trs_kb_mem_read(0x40) == 0xa0);
+    rg35xx_bridge_lifecycle_cleanup(SDL_GetTicks());
+    flushHostKeys();
+    EXPECT(trs_kb_mem_read(0xFF) == 0);
+    mapping("");
+}
+
 int main()
 {
     SDL_setenv("SDLTRS_RG35XX_INPUT", "keyboard", 1);
@@ -253,6 +309,7 @@ int main()
         flushHostKeys();
         mapping("");
         testMultiKeyActions();
+        testValkyrieAiming();
     }
     rg35xx_bridge_shutdown();
     if (failures) return EXIT_FAILURE;

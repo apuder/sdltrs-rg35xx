@@ -178,6 +178,17 @@
       "path" : "tpk/src/main/resources/apps/vicious-vipers/VIPERS.CMD"
    },
    {
+      "name" : "Valkyrie",
+      "keymap" : "RS_L:4,RS_R:6,RS_U:8,RS_D:2,RS_U+RS_L:7,RS_U+RS_R:9,RS_D+RS_L:1,RS_D+RS_R:3,R1:5,R2:SPACE",
+      "hint" : {
+                  "D": "Change direction",
+                  "R2": "Move forward",
+                  "RS": "Aim",
+                  "R1": "Fire"
+      },
+      "url" : "https://willus.com/trs80/?-d+-a+12+-p+15195+-f+1"
+   },
+   {
       "name" : "Weerd",
       "keymap" : "R1:F,R2:S,B:SHIFT,Y:R,L1:1,L2:2",
       "hint" : {

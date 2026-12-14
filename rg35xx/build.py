@@ -85,9 +85,10 @@ def encode_hints(hints):
         if "," in description:
             raise ValueError(f"Hint for {control!r} may not contain commas")
         try:
-            parts = [CONTROL_TOKENS[c.strip()] for c in control.split("+")]
+            # Group names describe guide rows, not executable controls/chords.
+            parts = ([control.strip()] if control.strip() in {"D", "RS"} else
+                     [CONTROL_TOKENS[c.strip()] for c in control.split("+")])
         except KeyError as error:
-            print(CONTROL_TOKENS)
             raise ValueError(f"Unknown RG35XXPRO control in hint key {control!r}") from error
         trigger = frozenset(parts)
         if len(trigger) != len(parts):

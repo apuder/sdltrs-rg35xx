@@ -814,7 +814,7 @@ validate_hint_pair_end:
         jp z,hint_format_error
         ret
 
-; Produce table rows: Left DPAD, A, B and X defaults, then custom bindings.
+; Produce grouped pad hints, A, B and X defaults, then custom bindings.
 ; A direct custom binding replaces its default row. Chords leave the ordinary
 ; defaults visible; the footer explains their precedence while held.
 next_binding:
@@ -840,6 +840,17 @@ next_binding:
         ld a,(hl)
         or a
         jr nz,default_direct_check
+        push de
+        push bc
+        ld h,b
+        ld l,c
+        call lookup_hint
+        pop bc
+        pop de
+        jr c,show_default_row    ; A group hint replaces all its direction rows.
+        ld a,(bc)
+        cp 'R'
+        jr z,next_binding       ; Right DPAD has no default without an RS hint.
         push de                 ; preserve row pointer
         push bc                 ; preserve hint-token pointer
         call has_custom_dpad_trigger
@@ -862,7 +873,17 @@ show_default_row:
         ld bc,64
         ldir
         pop hl                  ; HL=hint token pointer
+        push hl
         call apply_hint_for_token
+        pop hl
+        jr c,default_row_done
+        ld a,(hl)
+        cp 'D'
+        jr nz,default_row_done
+        ; Preserve the older D_L hint for the default left-pad summary.
+        ld hl,trigger_d_l
+        call apply_hint_for_token
+default_row_done:
         scf
         ret
 
@@ -1047,6 +1068,8 @@ apply_hint_for_token:
 ; Clip each column independently and mark long values with an ellipsis.
 custom_binding:
         ld hl,(guide_next)
+        call skip_grouped_directions
+        ld (guide_next),hl
         ld a,(hl)
         or a
         ret z
@@ -1082,8 +1105,89 @@ custom_finish:
         jr nz,custom_end
         inc hl
 custom_end:
+        call skip_grouped_directions
         ld (guide_next),hl
         scf
+        ret
+
+; A pad's grouped hint hides its individual directions and diagonals. Chords
+; involving another pad or a button keep their own explicit guide row.
+skip_grouped_directions:
+        ld a,(hl)
+        or a
+        ret z
+        push hl
+        call grouped_direction_hint
+        pop hl
+        ret nc
+skip_grouped_binding:
+        ld a,(hl)
+        or a
+        ret z
+        inc hl
+        cp ','
+        jr nz,skip_grouped_binding
+        jr skip_grouped_directions
+
+; HL -> control chord. Carry if every member belongs to a hinted D/RS pad.
+grouped_direction_hint:
+        ld c,0
+        ld a,(hl)
+        cp 'D'
+        jr z,group_direction_member
+        cp 'R'
+        jr nz,no_group_hint
+        inc c
+group_direction_member:
+        ld a,c
+        or a
+        jr nz,group_right_member
+        ld a,(hl)
+        cp 'D'
+        jr nz,no_group_hint
+        jr group_direction_suffix
+group_right_member:
+        ld a,(hl)
+        cp 'R'
+        jr nz,no_group_hint
+        inc hl
+        ld a,(hl)
+        cp 'S'
+        jr nz,no_group_hint
+group_direction_suffix:
+        inc hl
+        ld a,(hl)
+        cp '_'
+        jr nz,no_group_hint
+        inc hl
+        ld a,(hl)
+        cp 'U'
+        jr z,group_direction_end
+        cp 'D'
+        jr z,group_direction_end
+        cp 'L'
+        jr z,group_direction_end
+        cp 'R'
+        jr nz,no_group_hint
+group_direction_end:
+        inc hl
+        ld a,(hl)
+        cp '+'
+        jr nz,group_direction_colon
+        inc hl
+        jr group_direction_member
+group_direction_colon:
+        cp ':'
+        jr nz,no_group_hint
+        ld hl,trigger_d
+        ld a,c
+        or a
+        jr z,group_lookup_hint
+        ld hl,trigger_rs
+group_lookup_hint:
+        jp lookup_hint
+no_group_hint:
+        or a                    ; Clear carry: keep this explicit binding.
         ret
 
 ; Copy control token into the first guide column and leave HL at ':' delimiter.
@@ -1373,17 +1477,21 @@ table_empty:   db '|                        |                                   
 ; hint token pointer used for description overrides.
 ; Grouped direction rows summarize defaults; custom directions are exceptions.
 default_guide:
-        dw empty_trigger,guide_dpad,trigger_d_l
+        dw empty_trigger,guide_dpad,trigger_d
+        dw empty_trigger,guide_rpad,trigger_rs
         dw trigger_a,guide_a,trigger_a
         dw trigger_b,guide_b,trigger_b
         dw trigger_x,guide_x,trigger_x
         dw 0
 empty_trigger: db 0
+trigger_d: db 'D',0
+trigger_rs: db 'RS',0
 trigger_d_l: db 'D_L',0
 trigger_a: db 'A',0
 trigger_b: db 'B',0
 trigger_x: db 'X',0
 guide_dpad: db '| Left DPAD              | Arrow keys                         |',0
+guide_rpad: db '| Right DPAD             |                                    |',0
 guide_a: db '| A                      | ENTER                              |',0
 guide_b: db '| B                      | BREAK                              |',0
 guide_x: db '| X                      | CLEAR                              |',0

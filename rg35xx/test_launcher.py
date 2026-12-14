@@ -24,8 +24,11 @@ class Debugger:
         self.symbols = symbols
         env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
                    SDL_RENDER_DRIVER="software")
+        # Keep the user's saved emulator configuration out of test runs.
+        config = directory / "test.t8c"
+        config.write_text("")
         self.process = subprocess.Popen([
-            os.environ["TPK_SDLTRS"], "-model", "3", "-romfile3", os.environ["TPK_TRS80_ROM"],
+            os.environ["TPK_SDLTRS"], str(config), "-model", "3", "-romfile3", os.environ["TPK_TRS80_ROM"],
             "-disk0", str(directory / "boot.dsk"), "-hard0", str(directory / "games.hdv"),
             "-debug", "-nofullscreen", "-nosound", "-turbo",
         ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
@@ -97,7 +100,6 @@ class LauncherTests(unittest.TestCase):
         cls.symbols = {name: int(value, 16) for name, value in re.findall(
             r"^(\w+)\s+EQU\s+0([0-9A-F]+)H", symbols.read_text(), re.M)}
         cls.launcher = build.assemble_launcher(assembler)
-        cls.controls = build.load_control_mappings()
 
     @classmethod
     def tearDownClass(cls):
@@ -105,7 +107,7 @@ class LauncherTests(unittest.TestCase):
 
     def boot(self, catalog):
         (self.directory / "boot.dsk").write_bytes(gzip.decompress(
-            (build.HERE / "ldos531-model3-boot.dsk.gz").read_bytes()))
+            build.TEMPLATE_BOOT_DSK.read_bytes()))
         image = build.empty_image()
         build.add_file(image, "LAUNCH.CMD", self.launcher)
         build.add_file(image, "LIST.TXT", catalog)
@@ -151,8 +153,10 @@ class LauncherTests(unittest.TestCase):
 
     def test_all_games_guide_paging_cancel_and_exact_port_output(self):
         used = {"LAUNCH.CMD"}
-        games = [(build.game_title(path), build.dos_name(path, used).replace(".", "/"),
-                  self.controls[build.game_title(path)]) for path in build.source_files()]
+        # Omit hints here to exercise explicit rows for every real keymap.
+        games = [(app["name"],
+                  build.dos_name(app["name"], Path(app.get("path", "download.CMD")), used).replace(".", "/"),
+                  app["keymap"]) for app in build.load_apps()]
         games.sort(key=lambda game: game[0].casefold())
         e = self.boot(build.game_list(games))
         self.assertEqual(e.memory(self.symbols["count"], 1), bytes([len(games)]))
@@ -265,6 +269,67 @@ class LauncherTests(unittest.TestCase):
         self.assertNotIn(("L2", "2"), rows)
         self.assertNotIn(("X", "1"), rows)
         self.assertNotIn(("Y", "0"), rows)
+
+    def test_valkyrie_grouped_hints_and_exact_mapping_output(self):
+        app = next(app for app in build.load_apps() if app["name"] == "Valkyrie")
+        e = self.boot(build.game_list([(
+            app["name"], "VALKYRIE/CMD", app["keymap"], app["hint"],
+        )]))
+        e.key(13)
+        first = e.screen()
+        self.assertEqual(self.table_rows(first), [
+            ("Left DPAD", "Change direction"), ("Right DPAD", "Aim"),
+            ("A", "ENTER"), ("B", "BREAK"), ("X", "CLEAR"),
+            ("R1", "Fire"), ("R2", "Move forward"),
+        ])
+        e.trace_output()
+        self.assertEqual(e.transmitted(e.key(32, "guide_keyboard")), b"")
+        self.assertEqual(e.screen(), first)  # No hidden direction-only page.
+        self.assertEqual(e.transmitted(e.key(13, "guide_keyboard")),
+                         app["keymap"].encode() + b"\0")
+
+    def test_grouped_hints_keep_mixed_chords_explicit(self):
+        mapping = ("D_U:UP,D_U+D_L:7,RS_R:6,RS_R+RS_D:3,"
+                   "D_U+R1:SPACE,RS_U+R1:5,D_L+RS_L:1,LS_U:W,D_L+D_D:1")
+        hints = "D:Steer,RS:Aim,D_U:Individual left hint,RS_R:Individual right hint"
+        e = self.boot(build.game_list([("Groups", "GAME/CMD", mapping, hints)]))
+        e.key(13)
+        self.assertEqual(self.table_rows(e.screen()), [
+            ("Left DPAD", "Steer"), ("Right DPAD", "Aim"),
+            ("A", "ENTER"), ("B", "BREAK"), ("X", "CLEAR"),
+            ("D_U+R1", "SPACE"), ("RS_U+R1", "5"), ("D_L+RS_L", "1"), ("LS_U", "W"),
+        ])
+        e.trace_output()
+        self.assertEqual(e.transmitted(e.key(13, "guide_keyboard")), mapping.encode() + b"\0")
+
+    def test_grouped_hints_without_custom_directions(self):
+        for hints, expected in (
+                ("D:Steer,RS:Aim", [("Left DPAD", "Steer"), ("Right DPAD", "Aim")]),
+                ("D_L:Legacy hint", [("Left DPAD", "Legacy hint")])):
+            with self.subTest(hints=hints):
+                e = self.boot(build.game_list([("Groups", "GAME/CMD", "", hints)]))
+                e.key(13)
+                self.assertEqual(self.table_rows(e.screen()), expected + [
+                    ("A", "ENTER"), ("B", "BREAK"), ("X", "CLEAR"),
+                ])
+
+    def test_grouped_hint_paging_skips_hidden_tail(self):
+        controls = ["L1", "L2", "R1", "R2", "START", "SELECT", "A+L1", "B+L2"]
+        mapping = ",".join(control + ":SPACE" for control in controls)
+        mapping += ",RS_U:8,RS_U+RS_L:7,D_D:DOWN"
+        e = self.boot(build.game_list([("Paging", "GAME/CMD", mapping, "D:Steer,RS:Aim")]))
+        e.key(13)
+        first = e.screen()
+        expected = [("Left DPAD", "Steer"), ("Right DPAD", "Aim"),
+                    ("A", "ENTER"), ("B", "BREAK"), ("X", "CLEAR")]
+        expected += [(control, "SPACE") for control in controls]
+        self.assertEqual(self.table_rows(first), expected[:11])
+        e.trace_output()
+        self.assertEqual(e.transmitted(e.key(32, "guide_keyboard")), b"")
+        self.assertEqual(self.table_rows(e.screen()), expected[11:])
+        self.assertEqual(e.transmitted(e.key(32, "guide_keyboard")), b"")
+        self.assertEqual(e.screen(), first)
+        self.assertEqual(e.transmitted(e.key(13, "guide_keyboard")), mapping.encode() + b"\0")
 
     def test_long_columns_are_clipped_without_modifying_payload(self):
         control = "SELECT+START+LS_U+RS_D+L1+R1"

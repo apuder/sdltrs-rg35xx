@@ -36,6 +36,12 @@ CMD download). For example:
 }
 ```
 
+Use `"hint": {"D": "Change direction", "RS": "Aim"}` for one guide row per
+D-pad. `D` overrides the left D-pad's default `Arrow keys` description; `RS`
+adds a right D-pad row. Each grouped hint replaces its pad's separate direction
+and diagonal rows in the guide, while button combinations remain explicit.
+Keymaps still use individual directions and chords, such as `RS_U+RS_L:7`.
+
 URL entries are downloaded on each image build, including the build run by
 `scripts/build-rg35xxpro-on-device.sh` during installation, so those builds
 require network access. Query URLs do not need a `.cmd` extension; downloaded
