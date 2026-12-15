@@ -222,8 +222,8 @@ def load_apps(path=None):
     return result
 
 
-def download_cmd(url):
-    """Fetch a direct CMD download, including query URLs without an extension."""
+def download_program(url):
+    """Fetch original CMD/BAS bytes, including query URLs without an extension."""
     limit = 32 * GRANULE  # Same single-extent limit as add_file().
     # Some download hosts reject urllib's default User-Agent with HTTP 406.
     request = Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; sdltrs-rg35xx)",
@@ -231,17 +231,23 @@ def download_cmd(url):
     try:
         with urlopen(request, timeout=30) as response:
             if response.headers.get_content_type() == "text/html":
-                raise ValueError(f"{url}: expected a CMD file, received HTML")
+                raise ValueError(f"{url}: expected a program file, received HTML")
             data = response.read(limit + 1)
     except (URLError, OSError) as error:
-        raise ValueError(f"Unable to download CMD file from {url}: {error}") from error
+        raise ValueError(f"Unable to download program from {url}: {error}") from error
     if not data:
-        raise ValueError(f"{url}: downloaded CMD file is empty")
+        raise ValueError(f"{url}: downloaded program is empty")
     if len(data) > limit:
         raise ValueError(f"{url}: exceeds the single-extent limit of 256 KiB")
     if data.lstrip().lower().startswith((b"<!doctype html", b"<html")):
-        raise ValueError(f"{url}: expected a CMD file, received HTML")
+        raise ValueError(f"{url}: expected a program file, received HTML")
     return data
+
+
+def download_filename(data):
+    # Disk BASIC's FF header distinguishes its tokenized format from CMD load
+    # records. Keep the payload intact, including machine code in BASIC lines.
+    return Path("download.BAS" if data.startswith(b"\xff") else "download.CMD")
 
 
 def dos_name(title, path, used):
@@ -399,8 +405,8 @@ def main():
         if "url" in app:
             source = app["url"]
             print(f"Downloading {app['name']}: {source}")
-            data = download_cmd(source)
-            path = Path("download.CMD")
+            data = download_program(source)
+            path = download_filename(data)
         else:
             source = app["path"]
             path = Path(source)

@@ -181,12 +181,14 @@
       "name" : "Valkyrie",
       "keymap" : "RS_L:4,RS_R:6,RS_U:8,RS_D:2,RS_U+RS_L:7,RS_U+RS_R:9,RS_D+RS_L:1,RS_D+RS_R:3,R1:5,R2:SPACE",
       "hint" : {
+                  "X": "Navigation mode",
+                  "A": "Combat mode",
                   "D": "Change direction",
                   "R2": "Move forward",
-                  "RS": "Aim",
+                  "RS": "Take aim",
                   "R1": "Fire"
       },
-      "url" : "https://willus.com/trs80/?-d+-a+12+-p+15195+-f+1"
+      "url" : "https://willus.com/trs80/?-d+-a+13+-p+15195+-f+1"
    },
    {
       "name" : "Weerd",

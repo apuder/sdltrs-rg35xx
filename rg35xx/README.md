@@ -27,7 +27,7 @@ host, without running an emulator, changing BASIC tokenization, or converting li
 endings. Game sources, titles, optional `keymap` strings, and optional `hint`
 objects come from `rg35xx/apps.json`. Each entry specifies exactly one of
 `path` (a repository-relative `.CMD` or `.BAS` file) or `url` (a direct HTTP/HTTPS
-CMD download). For example:
+CMD or tokenized BASIC download). For example:
 
 ```json
 {
@@ -44,8 +44,14 @@ Keymaps still use individual directions and chords, such as `RS_U+RS_L:7`.
 
 URL entries are downloaded on each image build, including the build run by
 `scripts/build-rg35xxpro-on-device.sh` during installation, so those builds
-require network access. Query URLs do not need a `.cmd` extension; downloaded
-entries are packaged as CMD files using a DOS name derived from the game title.
+require network access. Query URLs do not need a filename extension; downloaded
+entries use a DOS name derived from the game title. Tokenized BASIC downloads
+are recognized by their `FF` header and packaged as `/BAS`, so the launcher
+uses `BASIC/CMD:0 RUN"NAME/BAS:4"`; other downloads retain `/CMD`.
+All bytes are preserved, including machine code embedded in BASIC lines.
+Use the original binary download, rather than a generated BASIC text listing:
+Valkyrie's archive URL uses `-a+13` for its original file, while `-a+12`
+returns a listing that cannot preserve its embedded machine code.
 The manifest records the original URL and SHA-256 of the downloaded bytes.
 Empty downloads, HTML responses, and files over 256 KiB fail the build.
 Extensions are matched without regard to case. Rebuilding replaces the

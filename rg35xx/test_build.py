@@ -63,6 +63,32 @@ class DownloadTests(unittest.TestCase):
                     path.write_text(json.dumps([{"name": "Game", **source}]))
                     build.load_apps(path)
 
+    def test_basic_url_preserves_machine_code_and_uses_bas(self):
+        # Dancing Demon uses the same tokenized BASIC/embedded-code format.
+        basic = (build.TPK_ROOT / 'src/main/resources/apps/dancing_demon/DEMON.BAS').read_bytes()
+        self.assertTrue(basic.startswith(b'\xff'))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            apps_json = root / 'apps.json'
+            apps_json.write_text(json.dumps([{'name': 'Valkyrie', 'url': self.URL}]))
+            output = root / 'out'
+            with patch.object(build, 'APPS_JSON', apps_json), \
+                    patch('sys.argv', ['build.py', '--output-dir', str(output)]), \
+                    patch.object(build, 'assemble_launcher', return_value=self.CMD), \
+                    patch.object(build, 'urlopen', return_value=self.response(basic)):
+                build.main()
+            catalog = (output / 'LIST.TXT').read_bytes()
+            self.assertIn(b'VALKYRIE/BAS\t', catalog)
+            self.assertNotIn(b'VALKYRIE/CMD', catalog)
+            image = (output / 'games.hdv').read_bytes()
+            start = build.SECTOR + 16 * build.GRANULE
+            self.assertEqual(image[start:start + len(basic)], basic)
+            with (output / 'manifest.csv').open(newline='') as manifest:
+                row = next(csv.DictReader(manifest))
+            self.assertEqual(row['dos_name'], 'VALKYRIE/BAS')
+            self.assertEqual(row['sha256'], hashlib.sha256(basic).hexdigest())
+            self.assertEqual(int(row['bytes']), len(basic))
+
     def test_bad_downloads_are_rejected(self):
         cases = [(b"", "application/octet-stream", "empty"),
                  (b"error page", "text/html", "HTML"),
@@ -72,12 +98,12 @@ class DownloadTests(unittest.TestCase):
             with self.subTest(message=message), \
                     patch.object(build, "urlopen", return_value=self.response(data, content_type)), \
                     self.assertRaisesRegex(ValueError, message):
-                build.download_cmd(self.URL)
+                build.download_program(self.URL)
 
     def test_download_errors_identify_url(self):
         with patch.object(build, "urlopen", side_effect=URLError("unavailable")), \
-                self.assertRaisesRegex(ValueError, "Unable to download CMD file from https://example.com"):
-            build.download_cmd(self.URL)
+                self.assertRaisesRegex(ValueError, "Unable to download program from https://example.com"):
+            build.download_program(self.URL)
 
 
 class ControlMappingTests(unittest.TestCase):

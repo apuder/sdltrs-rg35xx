@@ -272,21 +272,26 @@ class LauncherTests(unittest.TestCase):
 
     def test_valkyrie_grouped_hints_and_exact_mapping_output(self):
         app = next(app for app in build.load_apps() if app["name"] == "Valkyrie")
+        hints = dict(binding.split(":", 1) for binding in app["hint"].split(","))
         e = self.boot(build.game_list([(
-            app["name"], "VALKYRIE/CMD", app["keymap"], app["hint"],
+            app["name"], "VALKYRIE/BAS", app["keymap"], app["hint"],
         )]))
         e.key(13)
         first = e.screen()
         self.assertEqual(self.table_rows(first), [
-            ("Left DPAD", "Change direction"), ("Right DPAD", "Aim"),
-            ("A", "ENTER"), ("B", "BREAK"), ("X", "CLEAR"),
-            ("R1", "Fire"), ("R2", "Move forward"),
+            ("Left DPAD", hints["D"]), ("Right DPAD", hints["RS"]),
+            ("A", hints.get("A", "ENTER")), ("B", hints.get("B", "BREAK")),
+            ("X", hints.get("X", "CLEAR")), ("R1", hints["R1"]), ("R2", hints["R2"]),
         ])
         e.trace_output()
         self.assertEqual(e.transmitted(e.key(32, "guide_keyboard")), b"")
         self.assertEqual(e.screen(), first)  # No hidden direction-only page.
         self.assertEqual(e.transmitted(e.key(13, "guide_keyboard")),
                          app["keymap"].encode() + b"\0")
+        e.command("b 4299")
+        e.command("c")
+        self.assertEqual(e.memory(self.symbols["command"], 64).split(b"\r")[0],
+                         b'BASIC/CMD:0 RUN"VALKYRIE/BAS:4"')
 
     def test_grouped_hints_keep_mixed_chords_explicit(self):
         mapping = ("D_U:UP,D_U+D_L:7,RS_R:6,RS_R+RS_D:3,"
