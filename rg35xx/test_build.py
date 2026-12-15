@@ -3,13 +3,14 @@
 import csv
 from email.message import Message
 import hashlib
+from http.client import IncompleteRead
 import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
-from urllib.error import URLError
+from unittest.mock import Mock, call, patch
+from urllib.error import HTTPError, URLError
 
 import build
 
@@ -96,14 +97,73 @@ class DownloadTests(unittest.TestCase):
                  (b"x" * (32 * build.GRANULE + 1), "application/octet-stream", "256 KiB")]
         for data, content_type, message in cases:
             with self.subTest(message=message), \
-                    patch.object(build, "urlopen", return_value=self.response(data, content_type)), \
+                    patch.object(build, "urlopen", side_effect=lambda *args, **kwargs: self.response(data, content_type)), \
+                    patch.object(build.time, "sleep"), patch('sys.stderr', io.StringIO()), \
                     self.assertRaisesRegex(ValueError, message):
                 build.download_program(self.URL)
 
     def test_download_errors_identify_url(self):
-        with patch.object(build, "urlopen", side_effect=URLError("unavailable")), \
-                self.assertRaisesRegex(ValueError, "Unable to download program from https://example.com"):
-            build.download_program(self.URL)
+        with patch.object(build, "urlopen", side_effect=URLError("unavailable")) as fetch, \
+                patch.object(build.time, "sleep") as sleep, \
+                patch('sys.stderr', io.StringIO()) as errors:
+            with self.assertRaisesRegex(ValueError, "after 5 attempts.*https://example.com.*unavailable"):
+                build.download_program(self.URL)
+        self.assertEqual(fetch.call_count, 5)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8), call(16)])
+        self.assertEqual(errors.getvalue().count('retrying in'), 4)
+
+    def test_http_errors_and_timeouts_are_retried(self):
+        responses = [HTTPError(self.URL, 500, 'Internal Server Error', None, None),
+                     TimeoutError('timed out'), self.response(self.CMD)]
+        with patch.object(build, 'urlopen', side_effect=responses) as fetch, \
+                patch.object(build.time, 'sleep') as sleep, \
+                patch('sys.stderr', io.StringIO()) as errors:
+            self.assertEqual(build.download_program(self.URL), self.CMD)
+        self.assertEqual(fetch.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+        self.assertIn('HTTP Error 500', errors.getvalue())
+        self.assertIn('timed out', errors.getvalue())
+
+    def test_incomplete_response_is_discarded_before_retry(self):
+        broken = self.response(self.CMD)
+        broken.read = Mock(side_effect=IncompleteRead(b'\x01', len(self.CMD) - 1))
+        with patch.object(build, 'urlopen', side_effect=[broken, self.response(self.CMD)]) as fetch, \
+                patch.object(build.time, 'sleep') as sleep, \
+                patch('sys.stderr', io.StringIO()):
+            self.assertEqual(build.download_program(self.URL), self.CMD)
+        self.assertEqual(fetch.call_count, 2)
+        sleep.assert_called_once_with(2)
+
+    def test_html_and_empty_responses_are_retried(self):
+        responses = [self.response(b'error', 'text/html'), self.response(b''), self.response(self.CMD)]
+        with patch.object(build, 'urlopen', side_effect=responses) as fetch, \
+                patch.object(build.time, 'sleep') as sleep, \
+                patch('sys.stderr', io.StringIO()):
+            self.assertEqual(build.download_program(self.URL), self.CMD)
+        self.assertEqual(fetch.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+
+    def test_exhausted_download_prints_error_and_preserves_existing_images(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            apps_json = root / 'apps.json'
+            apps_json.write_text(json.dumps([{'name': 'Game', 'url': self.URL}]))
+            output = root / 'out'
+            output.mkdir()
+            image = output / 'games.hdv'
+            image.write_bytes(b'existing disk')
+            with patch.object(build, 'APPS_JSON', apps_json), \
+                    patch('sys.argv', ['build.py', '--output-dir', str(output)]), \
+                    patch.object(build, 'assemble_launcher', return_value=self.CMD), \
+                    patch.object(build, 'urlopen', side_effect=URLError('unavailable')), \
+                    patch.object(build.time, 'sleep'), \
+                    patch('sys.stderr', io.StringIO()) as errors:
+                self.assertEqual(build.cli(), 1)
+            self.assertEqual(image.read_bytes(), b'existing disk')
+            self.assertFalse((output / 'LIST.TXT').exists())
+            self.assertIn('Error: Download failed after 5 attempts:', errors.getvalue())
+            self.assertIn(self.URL, errors.getvalue())
+            self.assertIn('unavailable', errors.getvalue())
 
 
 class ControlMappingTests(unittest.TestCase):

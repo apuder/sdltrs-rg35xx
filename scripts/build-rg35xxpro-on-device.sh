@@ -138,18 +138,20 @@ download_model3_rom() {
   local destination="$1"
   echo "Downloading Model 3 ROM to ${destination}..."
 
-  if command -v curl >/dev/null 2>&1; then
-    curl -fL "$ROM_URL" -o "$destination"
-    return
-  fi
+  python3 -u - "$ROM_URL" "$destination" <<'PY'
+from pathlib import Path
+import sys
 
-  if command -v wget >/dev/null 2>&1; then
-    wget -O "$destination" "$ROM_URL"
-    return
-  fi
+sys.path.insert(0, "rg35xx")
+from build import download_program
 
-  echo "Error: neither curl nor wget is available to download model3.rom."
-  exit 1
+try:
+    data = download_program(sys.argv[1])
+    Path(sys.argv[2]).write_bytes(data)
+except (ValueError, OSError) as error:
+    print(f"Error: unable to install Model 3 ROM: {error}", file=sys.stderr, flush=True)
+    sys.exit(1)
+PY
 }
 
 if ! command -v git >/dev/null 2>&1; then
@@ -254,7 +256,10 @@ echo "Building sdl2trs..."
 make -j"$(getconf _NPROCESSORS_ONLN || echo 1)"
 
 echo "Building launcher and disk images with build.py..."
-python3 rg35xx/build.py
+if ! python3 -u rg35xx/build.py; then
+  echo "Error: game disk image build failed; installation aborted." >&2
+  exit 1
+fi
 
 INSTALL_ROOT="${APPS_ROOT}/${APP_NAME}"
 INSTALL_DISKS_DIR="${INSTALL_ROOT}/disks"

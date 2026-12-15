@@ -6,11 +6,14 @@ from collections import Counter
 import csv
 import gzip
 import hashlib
+from http.client import HTTPException
 import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
+import time
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -30,6 +33,8 @@ DIRECTORY = SECTOR + SECTOR * SECTORS_PER_CYLINDER
 IMAGE_SIZE = SECTOR + CYLINDERS * SECTORS_PER_CYLINDER * SECTOR
 MAX_MAPPING_BYTES = 4095  # B000h..BFFFh holds this payload plus its final NUL.
 MAX_HINT_BYTES = 1023
+DOWNLOAD_ATTEMPTS = 5
+DOWNLOAD_RETRY_DELAY = 2
 
 # Control tokens are independent of a frontend's SDL/Linux button numbering.
 CONTROL_TOKENS = {name: name for name in
@@ -223,7 +228,21 @@ def load_apps(path=None):
 
 
 def download_program(url):
-    """Fetch original CMD/BAS bytes, including query URLs without an extension."""
+    """Fetch original bytes with up to five attempts, validating each response."""
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            return _download_program_once(url)
+        except ValueError as error:
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise ValueError(f"Download failed after {attempt} attempts: {error}") from error
+            delay = DOWNLOAD_RETRY_DELAY * 2 ** (attempt - 1)
+            print(f"Warning: download attempt {attempt}/{DOWNLOAD_ATTEMPTS} failed: "
+                  f"{error}; retrying in {delay} seconds.", file=sys.stderr, flush=True)
+            time.sleep(delay)
+
+
+def _download_program_once(url):
+    """Fetch one CMD/BAS/ROM download without changing its bytes."""
     limit = 32 * GRANULE  # Same single-extent limit as add_file().
     # Some download hosts reject urllib's default User-Agent with HTTP 406.
     request = Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; sdltrs-rg35xx)",
@@ -233,7 +252,7 @@ def download_program(url):
             if response.headers.get_content_type() == "text/html":
                 raise ValueError(f"{url}: expected a program file, received HTML")
             data = response.read(limit + 1)
-    except (URLError, OSError) as error:
+    except (URLError, OSError, HTTPException) as error:
         raise ValueError(f"Unable to download program from {url}: {error}") from error
     if not data:
         raise ValueError(f"{url}: downloaded program is empty")
@@ -404,7 +423,7 @@ def main():
     for app in apps:
         if "url" in app:
             source = app["url"]
-            print(f"Downloading {app['name']}: {source}")
+            print(f"Downloading {app['name']}: {source}", flush=True)
             data = download_program(source)
             path = download_filename(data)
         else:
@@ -440,5 +459,14 @@ def main():
     print(f"Empty disk, configured boot floppy and manifest: {args.output_dir}")
 
 
+def cli():
+    try:
+        main()
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr, flush=True)
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(cli())

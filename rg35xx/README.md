@@ -54,6 +54,12 @@ Valkyrie's archive URL uses `-a+13` for its original file, while `-a+12`
 returns a listing that cannot preserve its embedded machine code.
 The manifest records the original URL and SHA-256 of the downloaded bytes.
 Empty downloads, HTML responses, and files over 256 KiB fail the build.
+Each failed game download is tried up to five times, with waits of 2, 4, 8,
+and 16 seconds between attempts. Network errors, timeouts, incomplete reads,
+and invalid responses are retried. Each retry prints a warning; after the
+last failure, the builder prints an error with the URL and reason and exits
+with a nonzero status. The installation script stops at that point and uses
+the same downloader and retry policy for the Model III ROM.
 Extensions are matched without regard to case. Rebuilding replaces the
 generated images. The compressed disk templates are read from
 `diskimages/empty.hdv.gz` and `diskimages/ldos531-model3-boot.dsk.gz`. Use

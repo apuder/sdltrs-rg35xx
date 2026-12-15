@@ -41,6 +41,11 @@ The script:
 
 14. Exits SSH automatically after a successful installation.
 
+Game and ROM downloads make up to five attempts, waiting 2, 4, 8, and 16
+seconds between failures. Retry warnings and the final error appear in the
+console, including the failing URL and reason. If all attempts fail, the
+installation stops with a nonzero exit status.
+
 ## Host prerequisites
 
 Install `sshpass` so the script can provide the device password noninteractively:
