@@ -278,11 +278,14 @@ class LauncherTests(unittest.TestCase):
         )]))
         e.key(13)
         first = e.screen()
+        actions = [(control, hints.get(control, keys))
+                   for control, keys in (binding.split(":", 1) for binding in app["keymap"].split(","))
+                   if not all(token.startswith("RS_") for token in control.split("+"))]
         self.assertEqual(self.table_rows(first), [
             ("Left DPAD", hints["D"]), ("Right DPAD", hints["RS"]),
             ("A", hints.get("A", "ENTER")), ("B", hints.get("B", "BREAK")),
-            ("X", hints.get("X", "CLEAR")), ("R1", hints["R1"]), ("R2", hints["R2"]),
-        ])
+            ("X", hints.get("X", "CLEAR")),
+        ] + actions)
         e.trace_output()
         self.assertEqual(e.transmitted(e.key(32, "guide_keyboard")), b"")
         self.assertEqual(e.screen(), first)  # No hidden direction-only page.

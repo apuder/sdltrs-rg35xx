@@ -5,7 +5,7 @@
       "hint" : {
                   "R1": "Fire"
       },
-      "url" : "https://willus.com/trs80/?-d+-a+13+-p+5+-f+1"
+      "path" : "rg35xx/games/13GHOSTS.CMD"
    },
    {
       "name" : "Armored Patrol",
@@ -117,7 +117,7 @@
    },
    {
       "name" : "Scarfman",
-      "url" : "https://willus.com/trs80/?-d+-a+13+-p+11722+-f+7"
+      "path" : "rg35xx/games/SCARFMAN.CMD"
    },
    {
       "name" : "Sea Dragon",
@@ -179,16 +179,16 @@
    },
    {
       "name" : "Valkyrie",
-      "keymap" : "RS_L:4,RS_R:6,RS_U:8,RS_D:2,RS_U+RS_L:7,RS_U+RS_R:9,RS_D+RS_L:1,RS_D+RS_R:3,R1:5,R2:SPACE",
+      "keymap" : "RS_L:4,RS_R:6,RS_U:8,RS_D:2,RS_U+RS_L:7,RS_U+RS_R:9,RS_D+RS_L:1,RS_D+RS_R:3,L1:5,R1:SPACE",
       "hint" : {
                   "X": "Navigation mode",
                   "A": "Combat mode",
                   "D": "Change direction",
-                  "R2": "Move forward",
+                  "R1": "Move forward/Yes",
                   "RS": "Take aim",
-                  "R1": "Fire"
+                  "L1": "Fire"
       },
-      "url" : "https://willus.com/trs80/?-d+-a+13+-p+15195+-f+1"
+      "path" : "rg35xx/games/VALKYRIE.BAS"
    },
    {
       "name" : "Weerd",

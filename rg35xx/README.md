@@ -32,9 +32,13 @@ CMD or tokenized BASIC download). For example:
 ```json
 {
   "name": "13 Ghosts",
-  "url": "https://willus.com/trs80/?-d+-a+13+-p+5+-f+1"
+  "path": "rg35xx/games/13GHOSTS.CMD"
 }
 ```
+
+13 Ghosts, Scarfman, and Valkyrie are included in [`games/`](games/README.md),
+so the current game catalog builds without downloading games from Willus.
+`url` references remain supported for additional downloads in place of `path`.
 
 Use `"hint": {"D": "Change direction", "RS": "Aim"}` for one guide row per
 D-pad. `D` overrides the left D-pad's default `Arrow keys` description; `RS`
