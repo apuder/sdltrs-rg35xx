@@ -25,6 +25,7 @@ public:
     void update(std::uint32_t now_ms);
     void setSuspended(bool suspended, std::uint32_t now_ms);
     void lifecycleCleanup(std::uint32_t now_ms);
+    void emulationReset(std::uint32_t now_ms);
     bool guestKeyEvent(int owner, int symbol, bool down);
     // Returns false for a rejected complete frame; the previous map survives.
     bool mappingByte(unsigned char value, std::uint32_t now_ms);

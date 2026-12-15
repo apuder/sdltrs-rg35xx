@@ -1042,20 +1042,40 @@ void testStartReset()
     EXPECT(router.visible());
     button(4, true);
     EXPECT(router.popMenuKey() == SDLK_F10);
-    router.lifecycleCleanup(now++); // The emulator reset uses this cleanup.
+    router.emulationReset(now++);
     EXPECT(!router.visible());
     EXPECT(sink.events.empty());
     button(4, false);
 
-    loadMapping(router, "L1:1", now++);
+    loadMapping(router, "L1:1,A:SPACE,SELECT:D", now++);
+    button(0, true);
+    button(7, true);
+    EXPECT(sink.mapped_keys == ((UINT64_C(1) << 55) | (UINT64_C(1) << 33)));
+    router.mappingByte('X', now++); // An unfinished launcher frame is discarded too.
     button(4, true); // Unrelated custom bindings retain the default reset.
     EXPECT(router.popMenuKey() == SDLK_F10);
+    router.emulationReset(now++); // Same path as trs_reset() after START.
+    EXPECT(!router.mappingActive() && sink.mapped_keys == 0);
+    button(4, false);
+    button(0, false); // Held physical controls rearm only after release.
+    button(0, true);
+    EXPECT(sink.mapped_keys == 0);
+    EXPECT(keyboard.ownerSymbol(GuestOwnerDefaultButtonBase + static_cast<int>(Button::A)) == 0x0d);
+    button(0, false);
+    button(5, true);
+    button(5, false);
+    EXPECT(router.visible()); // SELECT's default keyboard toggle is restored.
+    button(4, true);
+    EXPECT(router.popMenuKey() == SDLK_F10);
+    router.emulationReset(now++);
+    EXPECT(!router.visible() && !router.mappingActive());
     button(4, false);
 
     loadMapping(router, "START:SPACE", now++);
     button(4, true);
     EXPECT(router.popMenuKey() == 0);
     EXPECT(sink.mapped_keys != 0);
+    EXPECT(router.mappingActive()); // A custom START action does not reset anything.
     button(4, false);
     EXPECT(sink.mapped_keys == 0);
 
@@ -1072,10 +1092,12 @@ void testStartReset()
     router.setSuspended(true, now++);
     button(4, true); // Menus retain START as confirm.
     EXPECT(router.popMenuKey() == SDLK_RETURN);
+    EXPECT(router.mappingActive());
     button(4, false);
     router.setTextEntry(true, now++);
     button(4, true); // Text fields also retain START as confirm.
     EXPECT(router.popMenuKey() == SDLK_RETURN);
+    EXPECT(router.mappingActive());
     button(4, false);
     EXPECT(router.popMenuKey() == 0);
 }

@@ -271,7 +271,8 @@ to decimal port **41** (`29h`), then send zero. For example,
 `L1:1,L2:2,Y:D` followed by `00` maps L1 to physical 1, L2 to physical 2,
 and Y to physical D. A still sends ENTER, B still sends BREAK, X still sends
 CLEAR, SELECT toggles the soft keyboard, and the D-pad/left stick still send arrow keys.
-START soft resets the emulation. A matching custom START binding overrides reset
+START soft resets the emulation and restores the default key mappings.
+A matching custom START binding overrides reset
 while the soft keyboard is hidden. A custom assignment overrides the same control's default:
 `A:SPACE` sends SPACE instead of ENTER. Shoulder buttons L1, L2, R1, and R2
 send TRS-80 keys only when assigned by a custom map.
@@ -323,9 +324,11 @@ including SELECT's keyboard toggle. A custom SELECT binding or a matching
 chord containing SELECT overrides that toggle. Recognized controls are consumed
 before the legacy joystick handling while a custom map is active. Menu keeps its reserved F7
 behavior and menu navigation takes precedence over mappings. Focus loss,
-disconnect, reset/state-load cleanup, and exit release mapped keys. The active
-mapping survives lifecycle cleanup until replaced or cleared; mappings are
-session state and are not included in saved emulator states.
+disconnect, state-load cleanup, and exit release mapped keys. An emulator reset
+also clears the custom mapping and any unfinished mapping frame, restoring
+default controls. The launcher can install a new mapping when a game is selected.
+The active mapping survives other lifecycle cleanup until replaced or cleared;
+mappings are session state and are not included in saved emulator states.
 
 ## Emulator menu controls
 

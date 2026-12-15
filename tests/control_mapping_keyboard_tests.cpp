@@ -150,6 +150,47 @@ static void testValkyrieAiming()
     mapping("");
 }
 
+static void testResetRestoresDefaultMapping()
+{
+    rg35xx_bridge_lifecycle_cleanup(SDL_GetTicks());
+    flushHostKeys();
+    mapping("A:1,B:2,X:3,D_U:8,RS_L:4,L1:SPACE");
+    button(SDL_SCANCODE_F6, true); // A -> 1.
+    button(SDL_SCANCODE_J, true); // Right stick left -> 4.
+    button(SDL_SCANCODE_Q, true); // L1 -> SPACE.
+    EXPECT(trs_kb_mem_read(0x10) == 0x12);
+    EXPECT(trs_kb_mem_read(0x40) == 0x80);
+    EXPECT(rg35xx_bridge_mapping_out('X') == 1); // Partial next-game mapping.
+
+    button(SDL_SCANCODE_RETURN, true); // START requests the Z80 reset.
+    EXPECT(rg35xx_bridge_menu_key() == SDLK_F10);
+    rg35xx_bridge_emulation_reset(SDL_GetTicks()); // Called by trs_reset().
+    flushHostKeys();
+    EXPECT(trs_kb_mem_read(0xFF) == 0);
+    button(SDL_SCANCODE_RETURN, false);
+
+    button(SDL_SCANCODE_F6, true);
+    button(SDL_SCANCODE_SPACE, true);
+    button(SDL_SCANCODE_TAB, true);
+    button(SDL_SCANCODE_UP, true);
+    button(SDL_SCANCODE_J, true);
+    button(SDL_SCANCODE_Q, true);
+    flushHostKeys();
+    EXPECT(trs_kb_mem_read(0x40) == 0x0f); // ENTER, BREAK, CLEAR and UP defaults.
+    EXPECT(trs_kb_mem_read(0x10) == 0); // No old digit or stick bindings.
+    EXPECT(trs_kb_mem_read(0x20) == 0);
+    rg35xx_bridge_lifecycle_cleanup(SDL_GetTicks());
+    flushHostKeys();
+    EXPECT(trs_kb_mem_read(0xFF) == 0);
+
+    // A new launcher mapping works after reset, without the partial old frame.
+    mapping("B:SPACE");
+    button(SDL_SCANCODE_SPACE, true);
+    EXPECT(trs_kb_mem_read(0x40) == 0x80);
+    button(SDL_SCANCODE_SPACE, false);
+    mapping("");
+}
+
 int main()
 {
     SDL_setenv("SDLTRS_RG35XX_INPUT", "keyboard", 1);
@@ -310,6 +351,7 @@ int main()
         mapping("");
         testMultiKeyActions();
         testValkyrieAiming();
+        testResetRestoresDefaultMapping();
     }
     rg35xx_bridge_shutdown();
     if (failures) return EXIT_FAILURE;

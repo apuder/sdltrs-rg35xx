@@ -365,6 +365,18 @@ extern "C" void rg35xx_bridge_lifecycle_cleanup(uint32_t now_ms)
     }
 }
 
+extern "C" void rg35xx_bridge_emulation_reset(uint32_t now_ms)
+{
+    if (!router)
+        return;
+    try {
+        router->emulationReset(now_ms);
+    } catch (...) {
+        reportException("emulation reset");
+        rg35xx_bridge_shutdown();
+    }
+}
+
 extern "C" int rg35xx_bridge_guest_key_event(int owner, int symbol, int down)
 {
     if (!router || !rg35xx::TrsKeyboardAdapter::validSymbol(symbol))

@@ -578,6 +578,13 @@ void RG35XXInputRouter::lifecycleCleanup(std::uint32_t now_ms)
     }
 }
 
+void RG35XXInputRouter::emulationReset(std::uint32_t now_ms)
+{
+    lifecycleCleanup(now_ms);
+    mapping_ = ControlMapping();
+    mapping_active_ = false;
+}
+
 bool RG35XXInputRouter::mappingByte(unsigned char value, std::uint32_t now_ms)
 {
     if (value != 0) {

@@ -25,6 +25,8 @@ void rg35xx_bridge_draw(SDL_Renderer *renderer);
 void rg35xx_bridge_modal_begin(uint32_t now_ms);
 void rg35xx_bridge_modal_end(uint32_t now_ms);
 void rg35xx_bridge_lifecycle_cleanup(uint32_t now_ms);
+/* Release all input and restore default controls when the emulation resets. */
+void rg35xx_bridge_emulation_reset(uint32_t now_ms);
 int rg35xx_bridge_guest_key_event(int owner, int symbol, int down);
 int rg35xx_bridge_physical_owner(int scancode);
 

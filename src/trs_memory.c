@@ -615,7 +615,7 @@ static void mem_init(void)
    handle hard reset or initial poweron if poweron=1 */
 void trs_reset(int poweron)
 {
-  rg35xx_bridge_lifecycle_cleanup(SDL_GetTicks());
+  rg35xx_bridge_emulation_reset(SDL_GetTicks());
   trs_sdl_release_host_keys();
   bank_base = 0x10000;
   bank_offset[0] = 0;
