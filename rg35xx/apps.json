@@ -179,14 +179,14 @@
    },
    {
       "name" : "Valkyrie",
-      "keymap" : "RS_L:4,RS_R:6,RS_U:8,RS_D:2,RS_U+RS_L:7,RS_U+RS_R:9,RS_D+RS_L:1,RS_D+RS_R:3,L1:5,R1:SPACE",
+      "keymap" : "RS_L:LEFT,RS_R:RIGHT,RS_U:UP,RS_D:DOWN,D_L:4,D_R:6,D_U:8,D_D:2,D_U+D_L:7,D_U+D_R:9,D_D+D_L:1,D_D+D_R:3,R1:5,L1:SPACE",
       "hint" : {
                   "X": "Navigation mode",
                   "A": "Combat mode",
-                  "D": "Change direction",
-                  "R1": "Move forward/Yes",
-                  "RS": "Take aim",
-                  "L1": "Fire"
+                  "RS": "Change direction",
+                  "L1": "Move forward/Yes",
+                  "D": "Take aim",
+                  "R1": "Fire"
       },
       "path" : "rg35xx/games/VALKYRIE.BAS"
    },
