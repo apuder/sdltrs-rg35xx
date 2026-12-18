@@ -108,6 +108,7 @@
    {
       "name" : "Missile Defense",
       "keymap" : "R1:SPACE,L1:1,L2:2,R2:LEFT+RIGHT",
+      "ldos_defer_high_memory" : true,
       "path" : "tpk/src/main/resources/apps/missile_defense/DEFENSE.CMD"
    },
    {

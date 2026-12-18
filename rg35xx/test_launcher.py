@@ -16,6 +16,7 @@ import time
 import unittest
 
 import build
+from cmd_load import cmd_records, defer_high_memory
 
 
 class Debugger:
@@ -105,12 +106,14 @@ class LauncherTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.work.cleanup()
 
-    def boot(self, catalog):
+    def boot(self, catalog, programs=()):
         (self.directory / "boot.dsk").write_bytes(gzip.decompress(
             build.TEMPLATE_BOOT_DSK.read_bytes()))
         image = build.empty_image()
         build.add_file(image, "LAUNCH.CMD", self.launcher)
         build.add_file(image, "LIST.TXT", catalog)
+        for name, data in programs:
+            build.add_file(image, name, data)
         (self.directory / "games.hdv").write_bytes(image)
         debugger = Debugger(self.directory, self.symbols)
         self.addCleanup(debugger.close)
@@ -280,7 +283,8 @@ class LauncherTests(unittest.TestCase):
         first = e.screen()
         actions = [(control, hints.get(control, keys))
                    for control, keys in (binding.split(":", 1) for binding in app["keymap"].split(","))
-                   if not all(token.startswith("RS_") for token in control.split("+"))]
+                   if not any(all(token.startswith(prefix) for token in control.split("+"))
+                              for prefix in ("D_", "RS_"))]
         self.assertEqual(self.table_rows(first), [
             ("Left DPAD", hints["D"]), ("Right DPAD", hints["RS"]),
             ("A", hints.get("A", "ENTER")), ("B", hints.get("B", "BREAK")),
@@ -362,6 +366,39 @@ class LauncherTests(unittest.TestCase):
                 e.command("b 4299")
                 e.command("c")
                 self.assertEqual(e.memory(self.symbols["command"], 64).split(b"\r")[0], command)
+                e.close()
+
+    def test_missile_defense_defers_driver_overwrite_and_reaches_title(self):
+        app = next(app for app in build.load_apps() if app["name"] == "Missile Defense")
+        self.assertTrue(app["ldos_defer_high_memory"])
+        original = (build.ROOT / app["path"]).read_bytes()
+        records = list(cmd_records(original))
+        entry = int.from_bytes(records[-1][1], "little")
+        catalog = build.game_list([(app["name"], "MISSDEF/CMD", app["keymap"])])
+        for deferred in (False, True):
+            with self.subTest(deferred=deferred):
+                program = defer_high_memory(original) if deferred else original
+                e = self.boot(catalog, [("MISSDEF.CMD", program)])
+                e.key(13)
+                e.key(13, "guide_keyboard")
+                e.command("b 4409")  # LDOS @ERROR; the raw CMD corrupts XTRSHARD.
+                e.command(f"b {entry:x}")
+                output = e.command("c")
+                if not deferred:
+                    self.assertIn("Stopped at 4409", output)
+                else:
+                    self.assertIn(f"Stopped at {entry:04x}", output)
+                    memory = e.memory(0, 65536)
+                    for kind, payload in records:
+                        if kind == 1:
+                            address = int.from_bytes(payload[:2], "little")
+                            self.assertEqual(memory[address:address + len(payload) - 2],
+                                             payload[2:], f"Game bytes at {address:04x}")
+                    # Current Missile Defense's first title-animation iteration.
+                    # Confirm the title runs beyond the transfer address as well.
+                    e.command("b 6e02")
+                    self.assertIn("Stopped at 6e02", e.command("c"))
+                    self.assertIn("YOU ARE about to play:", e.screen())
                 e.close()
 
     def test_legacy_and_line_ending_variants_send_empty_or_exact_mapping(self):

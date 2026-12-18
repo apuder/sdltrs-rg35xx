@@ -18,6 +18,8 @@ from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+from cmd_load import defer_high_memory
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 TPK_ROOT = ROOT / "tpk"
@@ -162,6 +164,7 @@ def load_apps(path=None):
         url = entry.get("url")
         keymap = entry.get("keymap", "")
         hint = entry.get("hint", {})
+        deferred = entry.get("ldos_defer_high_memory", False)
 
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{path}:{index}: 'name' must be a non-empty string")
@@ -169,6 +172,8 @@ def load_apps(path=None):
             raise ValueError(f"{path}:{index}: specify exactly one of 'path' or 'url'")
         if not isinstance(keymap, str):
             raise ValueError(f"{path}:{index}: 'keymap' must be a string")
+        if not isinstance(deferred, bool):
+            raise ValueError(f"{path}:{index}: 'ldos_defer_high_memory' must be a boolean")
         if hint is None:
             hint = {}
         if not isinstance(hint, dict):
@@ -213,6 +218,7 @@ def load_apps(path=None):
             **location,
             "keymap": keymap.strip(),
             "hint": encoded_hint,
+            "ldos_defer_high_memory": deferred,
         })
 
     counts = Counter(app["name"] for app in apps)
@@ -431,6 +437,10 @@ def main():
             path = Path(source)
             data = (ROOT / path).read_bytes()
         name = dos_name(app["name"], path, used)
+        if app["ldos_defer_high_memory"]:
+            if path.suffix.lower() != ".cmd":
+                raise ValueError(f"{app['name']}: deferred loading requires a CMD file")
+            data = defer_high_memory(data)
         add_file(image, name, data)
         games.append((app["name"], name.replace(".", "/"), app["keymap"], app["hint"]))
         rows.append({"dos_name": name.replace(".", "/"), "source": source,

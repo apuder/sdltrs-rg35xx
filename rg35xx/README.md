@@ -52,12 +52,14 @@ require network access. Query URLs do not need a filename extension; downloaded
 entries use a DOS name derived from the game title. Tokenized BASIC downloads
 are recognized by their `FF` header and packaged as `/BAS`, so the launcher
 uses `BASIC/CMD:0 RUN"NAME/BAS:4"`; other downloads retain `/CMD`.
-All bytes are preserved, including machine code embedded in BASIC lines.
+Source bytes are preserved, including machine code embedded in BASIC lines,
+except for the deferred CMD packaging described below.
 Use the original binary download, rather than a generated BASIC text listing:
 Valkyrie's archive URL uses `-a+13` for its original file, while `-a+12`
 returns a listing that cannot preserve its embedded machine code.
 The manifest records the original URL and SHA-256 of the downloaded bytes.
 Empty downloads, HTML responses, and files over 256 KiB fail the build.
+
 Each failed game download is tried up to five times, with waits of 2, 4, 8,
 and 16 seconds between attempts. Network errors, timeouts, incomplete reads,
 and invalid responses are retried. Each retry prints a warning; after the
@@ -68,6 +70,16 @@ Extensions are matched without regard to case. Rebuilding replaces the
 generated images. The compressed disk templates are read from
 `diskimages/empty.hdv.gz` and `diskimages/ldos531-model3-boot.dsk.gz`. Use
 `--output-dir /another/directory` to choose a different destination.
+
+Missile Defense opts into `"ldos_defer_high_memory": true`: its current CMD
+loads through FFFFh, overlapping XTRSHARD while LDOS is still reading the file.
+The builder stages its top-of-RAM bytes in an unused game-memory gap and adds
+a short entry stub that copies them to their original addresses after LDOS
+finishes loading. This prevents the misleading `Parity error during header
+write` failure. The original source file stays unchanged; the manifest's byte
+count and SHA-256 describe the packaged CMD. Other games keep their source
+bytes unchanged. Deferred games must run without further LDOS disk access;
+reset the emulator to return to the launcher.
 
 ## Use with sdltrs
 
